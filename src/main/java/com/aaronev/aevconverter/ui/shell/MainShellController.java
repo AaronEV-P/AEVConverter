@@ -33,16 +33,22 @@ public class MainShellController {
         showConvertFormat();
     }
 
-    // Method for showing in the StackPane the convertFormatView.fxml
+    // Show convertFormatView.fxml in the StackPane
     @FXML
     private void showConvertFormat() {
         loadContent(Resources.FXML_CONVERT);
     }
 
-    // Method for showing in the StackPane the resizeImageVew.fxml
+    // Show resizeImageView.fxml in the StackPane
     @FXML
     private void showResizeImage() {
         loadContent(Resources.FXML_RESIZE);
+    }
+    
+    // Show convertAudio.fxml in the StackPane
+    @FXML
+    private void showConvertAudio() {
+        loadContent(Resources.FXML_CONVERT_AUDIO);
     }
 
     private void loadContent(String fxmlPath) {

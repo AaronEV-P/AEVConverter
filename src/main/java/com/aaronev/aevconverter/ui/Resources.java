@@ -17,6 +17,7 @@ public final class Resources {
     public static final String FXML_SHELL = BASE + "ui/shell/mainShell.fxml";
     public static final String FXML_CONVERT = BASE + "ui/convert/convertFormatView.fxml";
     public static final String FXML_RESIZE = BASE + "ui/resize/resizeImageView.fxml";
+    public static final String FXML_CONVERT_AUDIO = BASE + "ui/convert_audio/convertAudioView.fxml";
 
     public static final String CSS_STYLES = BASE + "css/styles.css";
     public static final String APP_ICON = BASE + "icons/logo_icon_dimensioned.png";

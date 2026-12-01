@@ -9,11 +9,13 @@ module com.mycompany.aevconverter {
     requires java.net.http;
     requires java.prefs;
     requires com.google.gson;
+    requires java.base;
 
     opens com.aaronev.aevconverter to javafx.fxml;
     opens com.aaronev.aevconverter.ui.shell to javafx.fxml;
     opens com.aaronev.aevconverter.ui.convert to javafx.fxml;
     opens com.aaronev.aevconverter.ui.resize to javafx.fxml;
+    opens com.aaronev.aevconverter.ui.convert_audio to javafx.fxml;
     exports com.aaronev.aevconverter;
     
 }

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox spacing="16.0"
+      xmlns="http://javafx.com/javafx/26"
+      xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.aaronev.aevconverter.ui.convert_audio.ConvertAudioController">
+
+    <padding>
+        <Insets bottom="20.0" left="20.0" right="20.0" top="20.0"/>
+    </padding>
+
+    <children>
+
+        <!-- Destination format -->
+        <HBox alignment="CENTER" spacing="20.0">
+            <children>
+                <Label text="Formato de destino:"/>
+                <ComboBox fx:id="destinationFormatComboBox"
+                          prefWidth="140.0"/>
+            </children>
+        </HBox>
+
+        <!-- File selection buttons -->
+        <HBox alignment="CENTER" spacing="10.0">
+            <children>
+                <Button fx:id="loadButton"
+                        mnemonicParsing="false"
+                        onAction="#loadAudioFiles"
+                        styleClass="button-primary"
+                        text="Cargar archivos"/>
+
+                <Button fx:id="clearButton"
+                        mnemonicParsing="false"
+                        onAction="#clearAudioFiles"
+                        styleClass="button-secondary"
+                        text="Limpiar lista"/>
+            </children>
+        </HBox>
+
+        <!-- File loading status -->
+        <Label fx:id="statusLabel"
+               styleClass="status-label, status-error"
+               text="Archivos de audio no cargados"/>
+
+        <!-- Audio file list -->
+        <ScrollPane fx:id="audioScrollPane"
+                    fitToWidth="true"
+                    fitToHeight="true"
+                    prefHeight="200.0"
+                    prefWidth="200.0"
+                    styleClass="image-scroll"
+                    VBox.vgrow="ALWAYS">
+
+            <content>
+                <VBox fx:id="audioFilesContainer"
+                      spacing="8.0"
+                      fillWidth="true"/>
+            </content>
+
+        </ScrollPane>
+
+        <!-- Conversion button -->
+        <HBox alignment="CENTER_RIGHT">
+            <children>
+                <Button fx:id="convertButton"
+                        mnemonicParsing="false"
+                        onAction="#convertAudio"
+                        styleClass="button-primary"
+                        text="Convertir"/>
+            </children>
+        </HBox>
+
+    </children>
+</VBox>
