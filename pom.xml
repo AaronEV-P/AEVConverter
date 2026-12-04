@@ -6,13 +6,13 @@
 
     <groupId>com.aaronev</groupId>
     <artifactId>aevconverter</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
     <packaging>jar</packaging>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.release>25</java.release>
-        <javafx.version>27.0.1</javafx.version>
+        <javafx.version>27.0.1.1</javafx.version>
 
         <main.class>com.aaronev.aevconverter.App</main.class>
         <launcher.class>com.aaronev.aevconverter.AppLauncher</launcher.class>
@@ -84,11 +84,12 @@
             <classifier>${javafx.platform}</classifier>
         </dependency>
 
-        <!-- WEBP reading and writing support for ImageIO -->
+        <!-- WEBP reading and writing support for ImageIO (Library change from org.sejda.imageio 0.1.6)-->
         <dependency>
-            <groupId>org.sejda.imageio</groupId>
+            <groupId>com.github.usefulness</groupId>
             <artifactId>webp-imageio</artifactId>
-            <version>0.1.6</version>
+            <version>0.11.0</version>
+            <scope>runtime</scope>
         </dependency>
         
         <!-- BMP and ICO reading and writing support for ImageIO -->

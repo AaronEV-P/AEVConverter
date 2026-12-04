@@ -62,6 +62,10 @@ import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.application.Platform;
+import javafx.geometry.Bounds;
+import javafx.geometry.BoundingBox;
+import javafx.scene.Node;
 
 /**
  * Controller for converting multiple images from one supported format to another.
@@ -87,14 +91,16 @@ public class ConvertFormatController implements Initializable {
     private ScrollPane imageScrollPane;
 
     private final List<File> loadedFiles = new ArrayList<>();
-    private ExecutorService thumbnailExecutor = createThumbnailExecutor();
+    private ThreadPoolExecutor thumbnailExecutor = createThumbnailExecutor();
     private final AtomicBoolean subsamplingWarningShown = new AtomicBoolean();
+    private final Map<File, ThumbnailEntry> thumbnailEntries = new LinkedHashMap<>();
+    private boolean thumbnailCheckScheduled;
 
     /**
      * Creates a small daemon-thread pool for thumbnail generation. Idle threads are allowed to terminate after 30
      * seconds so that changing views does not leave an idle pool indefinitely.
      */
-    private static ExecutorService createThumbnailExecutor() {
+    private static ThreadPoolExecutor createThumbnailExecutor() {
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
                 2,
                 2,
@@ -115,7 +121,23 @@ public class ConvertFormatController implements Initializable {
         destinationFormatComboBox.getItems().setAll(ImageFormat.values());
         destinationFormatComboBox.getSelectionModel().selectFirst();
         configureDragAndDrop();
+        configureLazyThumbnailLoading();
         updateStatus();
+    }
+
+    private static class ThumbnailEntry {
+
+        private final StackPane card;
+        private final ImageView imageView;
+
+        private Task<Optional<WritableImage>> task;
+
+        private boolean completed;
+
+        private ThumbnailEntry(StackPane card, ImageView imageView) {
+            this.card = card;
+            this.imageView = imageView;
+        }
     }
 
     // -------------------- File selection and thumbnails --------------------
@@ -207,6 +229,8 @@ public class ConvertFormatController implements Initializable {
 
         updateStatus();
 
+        requestVisibleThumbnailCheck();
+
         if (rejectedCount > 0) {
             Dialogs.info("Archivos omitidos",
                     rejectedCount + " archivo(s) no se han añadido porque no tienen un formato compatible "
@@ -257,40 +281,239 @@ public class ConvertFormatController implements Initializable {
         }
     }
 
+    private void requestVisibleThumbnailCheck() {
+
+        if (thumbnailCheckScheduled) {
+            return;
+        }
+
+        thumbnailCheckScheduled = true;
+
+        Platform.runLater(() -> {
+
+            try {
+
+                if (imageScrollPane.getScene() == null) {
+                    return;
+                }
+
+                imageScrollPane.applyCss();
+                imageScrollPane.layout();
+                thumbnailPane.layout();
+
+                Node viewport = imageScrollPane.lookup(".viewport");
+
+                if (viewport == null) {
+                    return;
+                }
+
+                Bounds viewportBounds = viewport.localToScene(
+                        viewport.getBoundsInLocal()
+                );
+
+                // Añadimos una fila de margen para anticipar el desplazamiento.
+                Bounds loadArea = new BoundingBox(
+                        viewportBounds.getMinX(),
+                        viewportBounds.getMinY() - THUMBNAIL_CARD_SIZE,
+                        viewportBounds.getWidth(),
+                        viewportBounds.getHeight() + 2.0 * THUMBNAIL_CARD_SIZE
+                );
+
+                for (Map.Entry<File, ThumbnailEntry> item
+                        : thumbnailEntries.entrySet()) {
+
+                    File file = item.getKey();
+                    ThumbnailEntry entry = item.getValue();
+
+                    Bounds cardBounds = entry.card.localToScene(
+                            entry.card.getBoundsInLocal()
+                    );
+
+                    boolean shouldLoad = loadArea.intersects(cardBounds);
+
+                    if (shouldLoad) {
+
+                        if (!entry.completed && entry.task == null) {
+                            scheduleThumbnail(file, entry);
+                        }
+
+                    } else {
+
+                        cancelQueuedThumbnail(entry);
+
+                        // Liberamos las miniaturas que ya están lejos
+                        // de la zona visible.
+                        if (entry.task == null
+                                && entry.imageView.getImage() != null) {
+
+                            entry.imageView.setImage(null);
+                            entry.completed = false;
+                        }
+                    }
+                }
+
+            } finally {
+                thumbnailCheckScheduled = false;
+            }
+        });
+    }
+
+    private void configureLazyThumbnailLoading() {
+
+        imageScrollPane.vvalueProperty().addListener(
+                (observable, oldValue, newValue)
+                -> requestVisibleThumbnailCheck()
+        );
+
+        imageScrollPane.hvalueProperty().addListener(
+                (observable, oldValue, newValue)
+                -> requestVisibleThumbnailCheck()
+        );
+
+        imageScrollPane.viewportBoundsProperty().addListener(
+                (observable, oldValue, newValue)
+                -> requestVisibleThumbnailCheck()
+        );
+
+        thumbnailPane.layoutBoundsProperty().addListener(
+                (observable, oldValue, newValue)
+                -> requestVisibleThumbnailCheck()
+        );
+    }
+
     /**
      * Adds an image card and generates its thumbnail on a background thread.
      */
     private void addThumbnailCard(File file) {
+
         StackPane card = new StackPane();
-        card.setPrefSize(THUMBNAIL_CARD_SIZE, THUMBNAIL_CARD_SIZE);
+
+        card.setPrefSize(
+                THUMBNAIL_CARD_SIZE,
+                THUMBNAIL_CARD_SIZE
+        );
+
         card.getStyleClass().add("thumbnail-card");
 
         ImageView imageView = new ImageView();
+
         imageView.setFitWidth(THUMBNAIL_SIZE);
         imageView.setFitHeight(THUMBNAIL_SIZE);
         imageView.setPreserveRatio(true);
 
         Button removeButton = new Button("X");
+
         removeButton.getStyleClass().add("btn-remove-image");
+
         StackPane.setAlignment(removeButton, Pos.TOP_RIGHT);
+
+        ThumbnailEntry entry = new ThumbnailEntry(card, imageView);
+
+        thumbnailEntries.put(file, entry);
+
         removeButton.setOnAction(event -> {
+
             loadedFiles.remove(file);
+
+            thumbnailEntries.remove(file);
+
+            cancelThumbnail(entry);
+
             thumbnailPane.getChildren().remove(card);
+
             updateStatus();
+
+            requestVisibleThumbnailCheck();
         });
 
         card.getChildren().addAll(imageView, removeButton);
+
         thumbnailPane.getChildren().add(card);
+    }
+
+    private void scheduleThumbnail(File file, ThumbnailEntry entry) {
 
         Task<Optional<WritableImage>> thumbnailTask = new Task<>() {
+
             @Override
             protected Optional<WritableImage> call() {
-                return createThumbnail(file, THUMBNAIL_SIZE, THUMBNAIL_SIZE);
+
+                return createThumbnail(
+                        file,
+                        THUMBNAIL_SIZE,
+                        THUMBNAIL_SIZE
+                );
             }
         };
 
-        thumbnailTask.setOnSucceeded(event -> thumbnailTask.getValue().ifPresent(imageView::setImage));
-        thumbnailExecutor.submit(thumbnailTask);
+        entry.task = thumbnailTask;
+
+        thumbnailTask.setOnSucceeded(event -> {
+
+            if (thumbnailEntries.get(file) != entry) {
+                return;
+            }
+
+            entry.task = null;
+            entry.completed = true;
+
+            thumbnailTask.getValue().ifPresent(
+                    entry.imageView::setImage
+            );
+
+            requestVisibleThumbnailCheck();
+        });
+
+        thumbnailTask.setOnFailed(event -> {
+
+            if (thumbnailEntries.get(file) != entry) {
+                return;
+            }
+
+            entry.task = null;
+            entry.completed = true;
+
+            LOG.log(
+                    Level.WARNING,
+                    "Failed to generate thumbnail for " + file,
+                    thumbnailTask.getException()
+            );
+        });
+
+        thumbnailTask.setOnCancelled(event -> {
+
+            if (entry.task == thumbnailTask) {
+                entry.task = null;
+            }
+        });
+
+        thumbnailExecutor.execute(thumbnailTask);
+    }
+
+    private void cancelQueuedThumbnail(ThumbnailEntry entry) {
+
+        Task<Optional<WritableImage>> task = entry.task;
+
+        if (task != null && thumbnailExecutor.remove(task)) {
+
+            entry.task = null;
+
+            task.cancel(false);
+        }
+    }
+
+    private void cancelThumbnail(ThumbnailEntry entry) {
+
+        Task<Optional<WritableImage>> task = entry.task;
+
+        if (task != null) {
+
+            thumbnailExecutor.remove(task);
+
+            entry.task = null;
+
+            task.cancel(true);
+        }
     }
 
     /**
@@ -821,17 +1044,25 @@ public class ConvertFormatController implements Initializable {
 
     @FXML
     private void clearImages() {
+
         boolean hadImages = !loadedFiles.isEmpty();
 
-        // Interrupt pending thumbnail tasks and create a fresh pool for subsequent selections.
+        for (ThumbnailEntry entry : thumbnailEntries.values()) {
+            cancelThumbnail(entry);
+        }
+
         thumbnailExecutor.shutdownNow();
+
         thumbnailExecutor = createThumbnailExecutor();
 
+        thumbnailEntries.clear();
+
         loadedFiles.clear();
+
         thumbnailPane.getChildren().clear();
+
         updateStatus();
 
-        // Releasing image references lets the JVM reclaim memory when needed; no explicit GC is forced.
         if (hadImages) {
             LOG.fine("Cleared the loaded image list and its thumbnails.");
         }
